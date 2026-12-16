@@ -1,0 +1,340 @@
+import pygame
+import random
+import math
+import sys
+
+pygame.init()
+
+WIDTH, HEIGHT = 950, 650
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Voxel Cozy Bakery & Night Pastry Shop — Pygame")
+clock = pygame.time.Clock()
+
+# Palette Voxel Boulangerie Nocturne & Pâtisseries Pastel
+NIGHT_SKY = (15, 19, 38)
+WALL_CREAM = (54, 44, 52)
+WALL_TRIM = (88, 66, 62)
+WOOD_LIGHT = (196, 142, 92)
+WOOD_DARK = (142, 96, 60)
+FLOOR_DARK = (42, 34, 44)
+FLOOR_ACCENT = (68, 52, 62)
+STRING_BULB = (255, 224, 122)
+STEAM_WHITE = (232, 240, 255)
+OUTLINE = (20, 18, 28)
+TEXT_COLOR = (248, 246, 255)
+GRAY = (146, 152, 178)
+
+PASTRY_TYPES = [
+    {"name": "Croissant", "main": (244, 182, 88), "top": (255, 216, 132)},
+    {"name": "Tartelette Fraise", "main": (248, 214, 158), "top": (255, 118, 156)},
+    {"name": "Macaron Lavande", "main": (196, 158, 252), "top": (232, 206, 255)},
+    {"name": "Cupcake Menthe", "main": (232, 194, 148), "top": (132, 228, 188)},
+]
+
+CUSTOMER_STYLES = [
+    {"body": (255, 186, 208), "ear": (255, 154, 186), "cheeks": (255, 128, 168)},  # Lapin rose
+    {"body": (248, 246, 255), "ear": (214, 210, 228), "cheeks": (255, 158, 188)},  # Chat crème
+    {"body": (218, 174, 134), "ear": (176, 132, 94), "cheeks": (255, 152, 168)},   # Petit ours miel
+]
+
+font_medium = pygame.font.SysFont("Arial", 20, bold=True)
+font_small = pygame.font.SysFont("Arial", 14)
+
+
+class PixelHeart:
+    def __init__(self, x, y):
+        self.x = float(x)
+        self.y = float(y)
+        self.vy = random.uniform(-1.15, -0.75)
+        self.life = 72
+        self.max_life = 72
+
+    def update(self):
+        self.y += self.vy
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        alpha = max(0, min(255, int((self.life / self.max_life) * 255)))
+        s = pygame.Surface((16, 14), pygame.SRCALPHA)
+        col = (255, 112, 162, alpha)
+        pixels = [
+            (1, 0), (2, 0), (4, 0), (5, 0),
+            (0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1),
+            (1, 2), (2, 2), (3, 2), (4, 2), (5, 2),
+            (2, 3), (3, 3), (4, 3),
+            (3, 4),
+        ]
+        for px, py in pixels:
+            pygame.draw.rect(s, col, (px * 2, py * 2, 2, 2))
+        surface.blit(s, (int(self.x) - 7, int(self.y) - 6))
+
+
+class SteamPuff:
+    def __init__(self, x, y):
+        self.x = float(x)
+        self.y = float(y)
+        self.vy = random.uniform(-0.9, -0.45)
+        self.vx = random.uniform(-0.25, 0.25)
+        self.size = random.choice([6, 8])
+        self.life = 55
+        self.max_life = 55
+
+    def update(self):
+        self.x += self.vx
+        self.y += self.vy
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        alpha = max(0, min(170, int((self.life / self.max_life) * 170)))
+        s = pygame.Surface((self.size + 4, self.size + 4), pygame.SRCALPHA)
+        pygame.draw.rect(s, (*STEAM_WHITE, alpha), (2, 2, self.size, self.size))
+        surface.blit(s, (int(self.x) - self.size // 2, int(self.y) - self.size // 2))
+
+
+class VoxelPastry:
+    def __init__(self, x, y, style):
+        self.x = float(x)
+        self.y = float(y)
+        self.style = style
+        self.phase = random.uniform(0, math.pi * 2)
+
+    def draw(self, surface, ticks):
+        bob = int(math.sin(ticks * 0.004 + self.phase) * 1.5)
+        ix, iy = int(self.x), int(self.y + bob)
+
+        # Assiette cubique blanche
+        pygame.draw.rect(surface, OUTLINE, (ix - 13, iy - 2, 26, 6))
+        pygame.draw.rect(surface, (242, 244, 252), (ix - 11, iy - 1, 22, 4))
+
+        # Base et glaçage cubique
+        pygame.draw.rect(surface, OUTLINE, (ix - 9, iy - 11, 18, 10))
+        pygame.draw.rect(surface, self.style["main"], (ix - 8, iy - 10, 16, 8))
+        pygame.draw.rect(surface, self.style["top"], (ix - 8, iy - 12, 16, 5))
+
+
+class VoxelCustomer:
+    def __init__(self, x, y, style):
+        self.x = float(x)
+        self.y = float(y)
+        self.style = style
+        self.vx = random.choice([-1.1, 1.1])
+        self.facing_right = self.vx > 0
+        self.hop_phase = random.uniform(0, math.pi * 2)
+        self.timer = random.randint(55, 130)
+
+    def update(self, pastries, hearts, bounds):
+        left, top, right, bottom = bounds
+        self.hop_phase += 0.14
+
+        target = None
+        if pastries:
+            target = min(pastries, key=lambda p: math.hypot(p.x - self.x, p.y - self.y))
+
+        if target:
+            dx = target.x - self.x
+            dy = (target.y + 28) - self.y
+            dist = math.hypot(dx, dy)
+            if dist > 6:
+                self.vx = (dx / dist) * 1.55
+                vy = (dy / dist) * 1.05
+                self.x += self.vx
+                self.y += vy
+                self.facing_right = self.vx >= 0
+            if dist < 26:
+                pastries.remove(target)
+                for _ in range(4):
+                    hearts.append(PixelHeart(self.x + random.randint(-10, 10), self.y - 38))
+        else:
+            self.timer -= 1
+            if self.timer <= 0:
+                self.timer = random.randint(65, 145)
+                self.vx = random.uniform(-1.2, 1.2)
+                if abs(self.vx) < 0.4:
+                    self.vx = 0.85 if random.random() < 0.5 else -0.85
+                self.facing_right = self.vx >= 0
+            self.x += self.vx
+
+        self.x = max(left + 35, min(right - 35, self.x))
+        self.y = max(top + 10, min(bottom - 10, self.y))
+
+    def draw(self, surface):
+        ix, iy = int(self.x), int(self.y)
+        d = 1 if self.facing_right else -1
+        hop = -abs(int(math.sin(self.hop_phase) * 3))
+
+        # Corps cubique
+        pygame.draw.rect(surface, OUTLINE, (ix - 11, iy - 18 + hop, 22, 18))
+        pygame.draw.rect(surface, self.style["body"], (ix - 9, iy - 16 + hop, 18, 14))
+
+        # Tête cubique et oreilles
+        pygame.draw.rect(surface, OUTLINE, (ix - 10, iy - 32 + hop, 20, 15))
+        pygame.draw.rect(surface, self.style["body"], (ix - 8, iy - 30 + hop, 16, 11))
+
+        pygame.draw.rect(surface, OUTLINE, (ix - 8, iy - 39 + hop, 5, 8))
+        pygame.draw.rect(surface, self.style["ear"], (ix - 7, iy - 38 + hop, 3, 6))
+        pygame.draw.rect(surface, OUTLINE, (ix + 3, iy - 39 + hop, 5, 8))
+        pygame.draw.rect(surface, self.style["ear"], (ix + 4, iy - 38 + hop, 3, 6))
+
+        eye_x = ix + (3 if d == 1 else -5)
+        pygame.draw.rect(surface, OUTLINE, (eye_x, iy - 25 + hop, 3, 3))
+        pygame.draw.rect(surface, self.style["cheeks"], (ix + (5 if d == 1 else -7), iy - 21 + hop, 3, 2))
+
+
+def draw_bakery_scene(surface, counter_top_y, floor_top_y, ticks):
+    surface.fill(NIGHT_SKY)
+
+    # Étoiles visibles à travers la grande fenêtre nocturne
+    for i in range(18):
+        sx = (i * 97 + 120) % (WIDTH - 240) + 120
+        sy = (i * 37 + 82) % 155 + 82
+        if math.sin(ticks * 0.003 + i) > -0.25:
+            pygame.draw.rect(surface, (238, 244, 255), (sx, sy, 3, 3))
+
+    # Mur intérieur chaleureux de la boulangerie
+    pygame.draw.rect(surface, WALL_CREAM, (45, 72, WIDTH - 90, floor_top_y - 72))
+    pygame.draw.rect(surface, OUTLINE, (45, 72, WIDTH - 90, floor_top_y - 72), 3)
+
+    # Grande fenêtre nocturne au centre
+    win_x, win_y, win_w, win_h = 335, 92, 280, 155
+    pygame.draw.rect(surface, OUTLINE, (win_x - 3, win_y - 3, win_w + 6, win_h + 6))
+    pygame.draw.rect(surface, (18, 26, 54), (win_x, win_y, win_w, win_h))
+    pygame.draw.rect(surface, WOOD_DARK, (win_x + win_w // 2 - 3, win_y, 6, win_h))
+    pygame.draw.rect(surface, WOOD_DARK, (win_x, win_y + win_h // 2 - 3, win_w, 6))
+
+    # Guirlande lumineuse cubique en haut
+    for bx in range(95, WIDTH - 90, 52):
+        by = 82 + int(math.sin(bx * 0.04) * 3)
+        glow = pygame.Surface((28, 28), pygame.SRCALPHA)
+        pygame.draw.circle(glow, (*STRING_BULB, 55), (14, 14), 12)
+        surface.blit(glow, (bx - 11, by - 11))
+        pygame.draw.rect(surface, OUTLINE, (bx - 2, by - 2, 8, 8))
+        pygame.draw.rect(surface, STRING_BULB, (bx - 1, by - 1, 6, 6))
+
+    # Four cubique à gauche
+    oven_x, oven_y = 115, 255
+    pygame.draw.rect(surface, OUTLINE, (oven_x, oven_y, 92, 92))
+    pygame.draw.rect(surface, WOOD_DARK, (oven_x + 3, oven_y + 3, 86, 86))
+    pygame.draw.rect(surface, OUTLINE, (oven_x + 20, oven_y + 24, 52, 42))
+    pygame.draw.rect(surface, (255, 166, 86), (oven_x + 23, oven_y + 27, 46, 36))
+
+    # Comptoir en bois voxel
+    pygame.draw.rect(surface, OUTLINE, (250, counter_top_y, 450, 54))
+    pygame.draw.rect(surface, WOOD_LIGHT, (253, counter_top_y + 3, 444, 14))
+    pygame.draw.rect(surface, WOOD_DARK, (253, counter_top_y + 17, 444, 34))
+
+    # Sol en damier cubique
+    tile = 40
+    for fx in range(0, WIDTH + tile, tile):
+        for fy in range(floor_top_y, HEIGHT + tile, tile):
+            col = FLOOR_DARK if ((fx // tile) + (fy // tile)) % 2 == 0 else FLOOR_ACCENT
+            pygame.draw.rect(surface, col, (fx, fy, tile, tile))
+            pygame.draw.rect(surface, OUTLINE, (fx, fy, tile, tile), 1)
+
+
+counter_top_y = 395
+floor_top_y = 475
+walk_bounds = (60, floor_top_y + 12, WIDTH - 60, HEIGHT - 28)
+
+pastries = [
+    VoxelPastry(310, counter_top_y + 2, PASTRY_TYPES[0]),
+    VoxelPastry(415, counter_top_y + 2, PASTRY_TYPES[1]),
+    VoxelPastry(535, counter_top_y + 2, PASTRY_TYPES[2]),
+    VoxelPastry(640, counter_top_y + 2, PASTRY_TYPES[3]),
+]
+customers = [
+    VoxelCustomer(360, floor_top_y + 52, CUSTOMER_STYLES[0]),
+    VoxelCustomer(610, floor_top_y + 82, CUSTOMER_STYLES[1]),
+]
+steam_puffs = []
+hearts = []
+steam_timer = 0
+
+running = True
+while running:
+    mouse_pos = pygame.mouse.get_pos()
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            mx, my = mouse_pos
+            if 265 <= mx <= 685 and counter_top_y - 35 <= my <= counter_top_y + 22 and len(pastries) < 16:
+                pastries.append(VoxelPastry(mx, counter_top_y + 2, random.choice(PASTRY_TYPES)))
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_c and len(customers) < 7:
+                cx = random.uniform(walk_bounds[0] + 40, walk_bounds[2] - 40)
+                cy = random.uniform(walk_bounds[1] + 10, walk_bounds[3] - 10)
+                customers.append(VoxelCustomer(cx, cy, random.choice(CUSTOMER_STYLES)))
+            elif event.key == pygame.K_p:
+                for idx in range(4):
+                    if len(pastries) < 16:
+                        px = 310 + idx * 105 + random.randint(-12, 12)
+                        pastries.append(VoxelPastry(px, counter_top_y + 2, PASTRY_TYPES[idx % len(PASTRY_TYPES)]))
+            elif event.key == pygame.K_r:
+                pastries = [
+                    VoxelPastry(310, counter_top_y + 2, PASTRY_TYPES[0]),
+                    VoxelPastry(415, counter_top_y + 2, PASTRY_TYPES[1]),
+                    VoxelPastry(535, counter_top_y + 2, PASTRY_TYPES[2]),
+                    VoxelPastry(640, counter_top_y + 2, PASTRY_TYPES[3]),
+                ]
+                customers = [
+                    VoxelCustomer(360, floor_top_y + 52, CUSTOMER_STYLES[0]),
+                    VoxelCustomer(610, floor_top_y + 82, CUSTOMER_STYLES[1]),
+                ]
+                hearts.clear()
+
+    steam_timer += 1
+    if steam_timer >= 24:
+        steam_timer = 0
+        steam_puffs.append(SteamPuff(161 + random.randint(-14, 14), 250))
+
+    for sp in steam_puffs[:]:
+        sp.update()
+        if sp.life <= 0:
+            steam_puffs.remove(sp)
+
+    for cu in customers:
+        cu.update(pastries, hearts, walk_bounds)
+
+    for h in hearts[:]:
+        h.update()
+        if h.life <= 0:
+            hearts.remove(h)
+
+    ticks = pygame.time.get_ticks()
+    draw_bakery_scene(screen, counter_top_y, floor_top_y, ticks)
+
+    for sp in steam_puffs:
+        sp.draw(screen)
+
+    for pa in pastries:
+        pa.draw(screen, ticks)
+
+    for cu in sorted(customers, key=lambda item: item.y):
+        cu.draw(screen)
+
+    for h in hearts:
+        h.draw(screen)
+
+    title_txt = font_medium.render("VOXEL COZY BAKERY — PÂTISSERIES & NUIT DOUCE", True, TEXT_COLOR)
+    screen.blit(title_txt, (WIDTH // 2 - title_txt.get_width() // 2, 12))
+
+    stats_txt = font_small.render(
+        f"Pâtisseries : {len(pastries)} | Clients : {len(customers)}",
+        True,
+        STRING_BULB,
+    )
+    screen.blit(stats_txt, (40, 42))
+
+    inst_txt = font_small.render("CLIC COMPTOIR : Pâtisserie | C : Client | P : Fournée | R : Reset", True, GRAY)
+    screen.blit(inst_txt, (WIDTH - inst_txt.get_width() - 40, 42))
+
+    pygame.display.flip()
+    clock.tick(60)
+
+pygame.quit()
+sys.exit()

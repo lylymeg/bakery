@@ -7,19 +7,22 @@ pygame.init()
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Cozy Bakery & Night Pastry Shop — Pygame")
+pygame.display.set_caption("Voxel Cozy Bakery — Hot Cocoa & Sleepy Cat")
 clock = pygame.time.Clock()
 
 # Palette Voxel Boulangerie Nocturne & Pâtisseries Pastel
 NIGHT_SKY = (15, 19, 38)
 WALL_CREAM = (54, 44, 52)
-WALL_TRIM = (88, 66, 62)
 WOOD_LIGHT = (196, 142, 92)
 WOOD_DARK = (142, 96, 60)
+COCOA_BROWN = (108, 64, 42)
+COCOA_CREAM = (252, 244, 232)
 FLOOR_DARK = (42, 34, 44)
 FLOOR_ACCENT = (68, 52, 62)
 STRING_BULB = (255, 224, 122)
 STEAM_WHITE = (232, 240, 255)
+CAT_CREAM = (246, 238, 224)
+CAT_GINGER = (238, 166, 104)
 OUTLINE = (20, 18, 28)
 TEXT_COLOR = (248, 246, 255)
 GRAY = (146, 152, 178)
@@ -32,13 +35,14 @@ PASTRY_TYPES = [
 ]
 
 CUSTOMER_STYLES = [
-    {"body": (255, 186, 208), "ear": (255, 154, 186), "cheeks": (255, 128, 168)},  # Lapin rose
-    {"body": (248, 246, 255), "ear": (214, 210, 228), "cheeks": (255, 158, 188)},  # Chat crème
-    {"body": (218, 174, 134), "ear": (176, 132, 94), "cheeks": (255, 152, 168)},   # Petit ours miel
+    {"body": (255, 186, 208), "ear": (255, 154, 186), "cheeks": (255, 128, 168)},
+    {"body": (248, 246, 255), "ear": (214, 210, 228), "cheeks": (255, 158, 188)},
+    {"body": (218, 174, 134), "ear": (176, 132, 94), "cheeks": (255, 152, 168)},
 ]
 
 font_medium = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 14)
+font_zzz = pygame.font.SysFont("Arial", 13, bold=True)
 
 
 class PixelHeart:
@@ -72,12 +76,13 @@ class PixelHeart:
 
 
 class SteamPuff:
-    def __init__(self, x, y):
+    def __init__(self, x, y, tint=STEAM_WHITE):
         self.x = float(x)
         self.y = float(y)
-        self.vy = random.uniform(-0.9, -0.45)
+        self.vy = random.uniform(-0.95, -0.45)
         self.vx = random.uniform(-0.25, 0.25)
         self.size = random.choice([6, 8])
+        self.tint = tint
         self.life = 55
         self.max_life = 55
 
@@ -91,8 +96,84 @@ class SteamPuff:
             return
         alpha = max(0, min(170, int((self.life / self.max_life) * 170)))
         s = pygame.Surface((self.size + 4, self.size + 4), pygame.SRCALPHA)
-        pygame.draw.rect(s, (*STEAM_WHITE, alpha), (2, 2, self.size, self.size))
+        pygame.draw.rect(s, (*self.tint, alpha), (2, 2, self.size, self.size))
         surface.blit(s, (int(self.x) - self.size // 2, int(self.y) - self.size // 2))
+
+
+class ZzzNote:
+    def __init__(self, x, y):
+        self.x = float(x)
+        self.y = float(y)
+        self.vx = 0.35
+        self.vy = -0.65
+        self.life = 65
+        self.max_life = 65
+
+    def update(self):
+        self.x += self.vx
+        self.y += self.vy
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        alpha = max(0, min(255, int((self.life / self.max_life) * 255)))
+        txt = font_zzz.render("z", True, (225, 232, 255))
+        s = pygame.Surface(txt.get_size(), pygame.SRCALPHA)
+        s.blit(txt, (0, 0))
+        s.set_alpha(alpha)
+        surface.blit(s, (int(self.x), int(self.y)))
+
+
+class SleepyVoxelCat:
+    def __init__(self, x, y):
+        self.x = float(x)
+        self.y = float(y)
+        self.breath_phase = 0.0
+        self.zzz_timer = 0
+        self.happy_timer = 0
+
+    def get_rect(self):
+        return pygame.Rect(int(self.x) - 20, int(self.y) - 22, 40, 24)
+
+    def pet(self, hearts):
+        self.happy_timer = 45
+        for _ in range(4):
+            hearts.append(PixelHeart(self.x + random.randint(-12, 12), self.y - 26))
+
+    def update(self, zzz_list):
+        self.breath_phase += 0.06
+        if self.happy_timer > 0:
+            self.happy_timer -= 1
+        self.zzz_timer += 1
+        if self.zzz_timer >= 55 and self.happy_timer == 0:
+            self.zzz_timer = 0
+            zzz_list.append(ZzzNote(self.x + 12, self.y - 24))
+
+    def draw(self, surface):
+        ix, iy = int(self.x), int(self.y)
+        breathe = int(math.sin(self.breath_phase) * 1.5)
+
+        # Queue cubique enroulée
+        pygame.draw.rect(surface, OUTLINE, (ix - 22, iy - 8, 12, 7))
+        pygame.draw.rect(surface, CAT_GINGER, (ix - 20, iy - 7, 9, 5))
+
+        # Corps roulé en boule cubique
+        pygame.draw.rect(surface, OUTLINE, (ix - 14, iy - 14 - breathe, 28, 14 + breathe))
+        pygame.draw.rect(surface, CAT_CREAM, (ix - 12, iy - 12 - breathe, 24, 10 + breathe))
+        pygame.draw.rect(surface, CAT_GINGER, (ix - 6, iy - 12 - breathe, 10, 6))
+
+        # Tête cubique penchée avec oreilles et yeux clos
+        pygame.draw.rect(surface, OUTLINE, (ix + 2, iy - 22 - breathe, 16, 13))
+        pygame.draw.rect(surface, CAT_CREAM, (ix + 4, iy - 20 - breathe, 12, 9))
+        pygame.draw.rect(surface, OUTLINE, (ix + 5, iy - 26 - breathe, 4, 5))
+        pygame.draw.rect(surface, CAT_GINGER, (ix + 6, iy - 25 - breathe, 2, 3))
+        pygame.draw.rect(surface, OUTLINE, (ix + 12, iy - 26 - breathe, 4, 5))
+        pygame.draw.rect(surface, CAT_GINGER, (ix + 13, iy - 25 - breathe, 2, 3))
+
+        # Yeux fermés mignons en trait cubique
+        pygame.draw.rect(surface, OUTLINE, (ix + 6, iy - 15 - breathe, 3, 2))
+        pygame.draw.rect(surface, OUTLINE, (ix + 11, iy - 15 - breathe, 3, 2))
 
 
 class VoxelPastry:
@@ -106,11 +187,9 @@ class VoxelPastry:
         bob = int(math.sin(ticks * 0.004 + self.phase) * 1.5)
         ix, iy = int(self.x), int(self.y + bob)
 
-        # Assiette cubique blanche
         pygame.draw.rect(surface, OUTLINE, (ix - 13, iy - 2, 26, 6))
         pygame.draw.rect(surface, (242, 244, 252), (ix - 11, iy - 1, 22, 4))
 
-        # Base et glaçage cubique
         pygame.draw.rect(surface, OUTLINE, (ix - 9, iy - 11, 18, 10))
         pygame.draw.rect(surface, self.style["main"], (ix - 8, iy - 10, 16, 8))
         pygame.draw.rect(surface, self.style["top"], (ix - 8, iy - 12, 16, 5))
@@ -166,11 +245,9 @@ class VoxelCustomer:
         d = 1 if self.facing_right else -1
         hop = -abs(int(math.sin(self.hop_phase) * 3))
 
-        # Corps cubique
         pygame.draw.rect(surface, OUTLINE, (ix - 11, iy - 18 + hop, 22, 18))
         pygame.draw.rect(surface, self.style["body"], (ix - 9, iy - 16 + hop, 18, 14))
 
-        # Tête cubique et oreilles
         pygame.draw.rect(surface, OUTLINE, (ix - 10, iy - 32 + hop, 20, 15))
         pygame.draw.rect(surface, self.style["body"], (ix - 8, iy - 30 + hop, 16, 11))
 
@@ -184,7 +261,7 @@ class VoxelCustomer:
         pygame.draw.rect(surface, self.style["cheeks"], (ix + (5 if d == 1 else -7), iy - 21 + hop, 3, 2))
 
 
-def draw_bakery_scene(surface, counter_top_y, floor_top_y, ticks):
+def draw_bakery_scene(surface, counter_top_y, floor_top_y, cocoa_cups, ticks):
     surface.fill(NIGHT_SKY)
 
     # Étoiles visibles à travers la grande fenêtre nocturne
@@ -198,10 +275,21 @@ def draw_bakery_scene(surface, counter_top_y, floor_top_y, ticks):
     pygame.draw.rect(surface, WALL_CREAM, (45, 72, WIDTH - 90, floor_top_y - 72))
     pygame.draw.rect(surface, OUTLINE, (45, 72, WIDTH - 90, floor_top_y - 72), 3)
 
-    # Grande fenêtre nocturne au centre
+    # Étagères murales en bois à droite avec petits bocaux
+    for shelf_y in (145, 215):
+        pygame.draw.rect(surface, OUTLINE, (665, shelf_y, 185, 10))
+        pygame.draw.rect(surface, WOOD_LIGHT, (667, shelf_y + 2, 181, 6))
+        for j_idx, jar_col in enumerate([(255, 178, 208), (168, 232, 204), (255, 218, 122)]):
+            jx = 685 + j_idx * 55
+            pygame.draw.rect(surface, OUTLINE, (jx, shelf_y - 18, 18, 18))
+            pygame.draw.rect(surface, jar_col, (jx + 2, shelf_y - 14, 14, 12))
+
+    # Grande fenêtre nocturne au centre avec croissant de lune
     win_x, win_y, win_w, win_h = 335, 92, 280, 155
     pygame.draw.rect(surface, OUTLINE, (win_x - 3, win_y - 3, win_w + 6, win_h + 6))
     pygame.draw.rect(surface, (18, 26, 54), (win_x, win_y, win_w, win_h))
+    pygame.draw.rect(surface, (255, 232, 128), (win_x + win_w - 58, win_y + 20, 22, 22))
+    pygame.draw.rect(surface, (18, 26, 54), (win_x + win_w - 48, win_y + 22, 14, 14))
     pygame.draw.rect(surface, WOOD_DARK, (win_x + win_w // 2 - 3, win_y, 6, win_h))
     pygame.draw.rect(surface, WOOD_DARK, (win_x, win_y + win_h // 2 - 3, win_w, 6))
 
@@ -226,6 +314,18 @@ def draw_bakery_scene(surface, counter_top_y, floor_top_y, ticks):
     pygame.draw.rect(surface, WOOD_LIGHT, (253, counter_top_y + 3, 444, 14))
     pygame.draw.rect(surface, WOOD_DARK, (253, counter_top_y + 17, 444, 34))
 
+    # Station chocolat chaud sur la gauche du comptoir
+    k_x, k_y = 272, counter_top_y - 26
+    pygame.draw.rect(surface, OUTLINE, (k_x, k_y, 24, 26))
+    pygame.draw.rect(surface, COCOA_BROWN, (k_x + 2, k_y + 2, 20, 22))
+    pygame.draw.rect(surface, STRING_BULB, (k_x + 8, k_y + 8, 8, 8))
+
+    # Tasses de chocolat chaud avec chantilly
+    for cx, cy in cocoa_cups:
+        pygame.draw.rect(surface, OUTLINE, (cx - 7, cy - 10, 14, 10))
+        pygame.draw.rect(surface, COCOA_BROWN, (cx - 5, cy - 8, 10, 7))
+        pygame.draw.rect(surface, COCOA_CREAM, (cx - 5, cy - 12, 10, 4))
+
     # Sol en damier cubique
     tile = 40
     for fx in range(0, WIDTH + tile, tile):
@@ -240,16 +340,19 @@ floor_top_y = 475
 walk_bounds = (60, floor_top_y + 12, WIDTH - 60, HEIGHT - 28)
 
 pastries = [
-    VoxelPastry(310, counter_top_y + 2, PASTRY_TYPES[0]),
-    VoxelPastry(415, counter_top_y + 2, PASTRY_TYPES[1]),
+    VoxelPastry(340, counter_top_y + 2, PASTRY_TYPES[0]),
+    VoxelPastry(430, counter_top_y + 2, PASTRY_TYPES[1]),
     VoxelPastry(535, counter_top_y + 2, PASTRY_TYPES[2]),
     VoxelPastry(640, counter_top_y + 2, PASTRY_TYPES[3]),
 ]
+cocoa_cups = [(306, counter_top_y + 2)]
 customers = [
     VoxelCustomer(360, floor_top_y + 52, CUSTOMER_STYLES[0]),
     VoxelCustomer(610, floor_top_y + 82, CUSTOMER_STYLES[1]),
 ]
+sleepy_cat = SleepyVoxelCat(224, floor_top_y + 18)
 steam_puffs = []
+zzz_notes = []
 hearts = []
 steam_timer = 0
 
@@ -262,40 +365,62 @@ while running:
             running = False
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = mouse_pos
-            if 265 <= mx <= 685 and counter_top_y - 35 <= my <= counter_top_y + 22 and len(pastries) < 16:
+            if sleepy_cat.get_rect().collidepoint(mx, my):
+                sleepy_cat.pet(hearts)
+            elif 265 <= mx <= 300 and counter_top_y - 35 <= my <= counter_top_y + 15 and len(cocoa_cups) < 5:
+                cocoa_cups.append((306 + len(cocoa_cups) * 16, counter_top_y + 2))
+                for _ in range(5):
+                    steam_puffs.append(SteamPuff(284, counter_top_y - 32, COCOA_CREAM))
+            elif 320 <= mx <= 685 and counter_top_y - 35 <= my <= counter_top_y + 22 and len(pastries) < 16:
                 pastries.append(VoxelPastry(mx, counter_top_y + 2, random.choice(PASTRY_TYPES)))
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_c and len(customers) < 7:
+            if event.key == pygame.K_s:
+                sleepy_cat.pet(hearts)
+            elif event.key == pygame.K_h and len(cocoa_cups) < 5:
+                cocoa_cups.append((306 + len(cocoa_cups) * 16, counter_top_y + 2))
+                for _ in range(6):
+                    steam_puffs.append(SteamPuff(284, counter_top_y - 32, COCOA_CREAM))
+            elif event.key == pygame.K_c and len(customers) < 7:
                 cx = random.uniform(walk_bounds[0] + 40, walk_bounds[2] - 40)
                 cy = random.uniform(walk_bounds[1] + 10, walk_bounds[3] - 10)
                 customers.append(VoxelCustomer(cx, cy, random.choice(CUSTOMER_STYLES)))
             elif event.key == pygame.K_p:
                 for idx in range(4):
                     if len(pastries) < 16:
-                        px = 310 + idx * 105 + random.randint(-12, 12)
+                        px = 340 + idx * 100 + random.randint(-12, 12)
                         pastries.append(VoxelPastry(px, counter_top_y + 2, PASTRY_TYPES[idx % len(PASTRY_TYPES)]))
             elif event.key == pygame.K_r:
                 pastries = [
-                    VoxelPastry(310, counter_top_y + 2, PASTRY_TYPES[0]),
-                    VoxelPastry(415, counter_top_y + 2, PASTRY_TYPES[1]),
+                    VoxelPastry(340, counter_top_y + 2, PASTRY_TYPES[0]),
+                    VoxelPastry(430, counter_top_y + 2, PASTRY_TYPES[1]),
                     VoxelPastry(535, counter_top_y + 2, PASTRY_TYPES[2]),
                     VoxelPastry(640, counter_top_y + 2, PASTRY_TYPES[3]),
                 ]
+                cocoa_cups = [(306, counter_top_y + 2)]
                 customers = [
                     VoxelCustomer(360, floor_top_y + 52, CUSTOMER_STYLES[0]),
                     VoxelCustomer(610, floor_top_y + 82, CUSTOMER_STYLES[1]),
                 ]
                 hearts.clear()
+                zzz_notes.clear()
 
     steam_timer += 1
     if steam_timer >= 24:
         steam_timer = 0
         steam_puffs.append(SteamPuff(161 + random.randint(-14, 14), 250))
+        steam_puffs.append(SteamPuff(284 + random.randint(-4, 4), counter_top_y - 30, COCOA_CREAM))
+
+    sleepy_cat.update(zzz_notes)
 
     for sp in steam_puffs[:]:
         sp.update()
         if sp.life <= 0:
             steam_puffs.remove(sp)
+
+    for zn in zzz_notes[:]:
+        zn.update()
+        if zn.life <= 0:
+            zzz_notes.remove(zn)
 
     for cu in customers:
         cu.update(pastries, hearts, walk_bounds)
@@ -306,7 +431,7 @@ while running:
             hearts.remove(h)
 
     ticks = pygame.time.get_ticks()
-    draw_bakery_scene(screen, counter_top_y, floor_top_y, ticks)
+    draw_bakery_scene(screen, counter_top_y, floor_top_y, cocoa_cups, ticks)
 
     for sp in steam_puffs:
         sp.draw(screen)
@@ -314,23 +439,28 @@ while running:
     for pa in pastries:
         pa.draw(screen, ticks)
 
+    sleepy_cat.draw(screen)
+
     for cu in sorted(customers, key=lambda item: item.y):
         cu.draw(screen)
+
+    for zn in zzz_notes:
+        zn.draw(screen)
 
     for h in hearts:
         h.draw(screen)
 
-    title_txt = font_medium.render("VOXEL COZY BAKERY — PÂTISSERIES & NUIT DOUCE", True, TEXT_COLOR)
+    title_txt = font_medium.render("VOXEL COZY BAKERY — CHOCOLAT CHAUD & CHAT ENDORMI", True, TEXT_COLOR)
     screen.blit(title_txt, (WIDTH // 2 - title_txt.get_width() // 2, 12))
 
     stats_txt = font_small.render(
-        f"Pâtisseries : {len(pastries)} | Clients : {len(customers)}",
+        f"Pâtisseries : {len(pastries)} | Chocolats : {len(cocoa_cups)} | Clients : {len(customers)}",
         True,
         STRING_BULB,
     )
     screen.blit(stats_txt, (40, 42))
 
-    inst_txt = font_small.render("CLIC COMPTOIR : Pâtisserie | C : Client | P : Fournée | R : Reset", True, GRAY)
+    inst_txt = font_small.render("CLIC COMPTOIR : Pâtisserie | H : Chocolat | S : Câlin chat | C : Client | R : Reset", True, GRAY)
     screen.blit(inst_txt, (WIDTH - inst_txt.get_width() - 40, 42))
 
     pygame.display.flip()

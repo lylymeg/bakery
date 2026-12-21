@@ -7,11 +7,15 @@ pygame.init()
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Cozy Bakery — Voxel Plants & Cozy Edition")
+pygame.display.set_caption("Voxel Cozy Bakery — Soft Day/Night Cycle")
 clock = pygame.time.Clock()
 
 # Palette Voxel Boulangerie Nocturne & Pâtisseries Pastel
 NIGHT_SKY = (15, 19, 38)
+DAWN_SKY = (74, 58, 92)
+MORNING_SKY = (132, 198, 242)
+DUSK_SKY = (92, 52, 86)
+MORNING_GOLD = (255, 224, 148)
 WALL_CREAM = (54, 44, 52)
 WOOD_LIGHT = (196, 142, 92)
 WOOD_DARK = (142, 96, 60)
@@ -63,6 +67,70 @@ font_medium = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 14)
 font_tiny = pygame.font.SysFont("Arial", 11, bold=True)
 font_zzz = pygame.font.SysFont("Arial", 13, bold=True)
+
+
+def lerp_color(c1, c2, t):
+    t = max(0.0, min(1.0, t))
+    return (
+        int(c1[0] + (c2[0] - c1[0]) * t),
+        int(c1[1] + (c2[1] - c1[1]) * t),
+        int(c1[2] + (c2[2] - c1[2]) * t),
+    )
+
+
+class DayNightCycle:
+    def __init__(self):
+        # 0.0 -> Nuit, 0.25 -> Aube, 0.5 -> Matin doré, 0.75 -> Crépuscule
+        self.phase = 0.46  # Démarre juste avant la lumière dorée du matin
+        self.speed = 0.00018
+        self.auto = True
+
+    def update(self):
+        if self.auto:
+            self.phase = (self.phase + self.speed) % 1.0
+
+    def set_morning_gold(self):
+        self.phase = 0.50
+
+    def get_sky_color(self):
+        p = self.phase
+        if p < 0.25:
+            return lerp_color(NIGHT_SKY, DAWN_SKY, p / 0.25)
+        if p < 0.50:
+            return lerp_color(DAWN_SKY, MORNING_SKY, (p - 0.25) / 0.25)
+        if p < 0.75:
+            return lerp_color(MORNING_SKY, DUSK_SKY, (p - 0.50) / 0.25)
+        return lerp_color(DUSK_SKY, NIGHT_SKY, (p - 0.75) / 0.25)
+
+    def get_morning_factor(self):
+        # Pic autour de 0.50 (matin doré)
+        return max(0.0, 1.0 - abs(self.phase - 0.50) / 0.28)
+
+    def get_night_factor(self):
+        # Pic autour de 0.0 / 1.0 (nuit)
+        dist = min(self.phase, 1.0 - self.phase)
+        return max(0.0, 1.0 - dist / 0.26)
+
+    def get_overlay_tint(self):
+        p = self.phase
+        if p < 0.25:
+            return (36, 28, 72, int(68 * (1.0 - p / 0.25)))
+        if p < 0.55:
+            t = 1.0 - abs(p - 0.45) / 0.18
+            return (255, 212, 128, int(36 * max(0.0, t)))
+        if p < 0.80:
+            return (214, 118, 128, int(34 * (1.0 - abs(p - 0.68) / 0.14)))
+        return (28, 24, 64, int(58 * ((p - 0.80) / 0.20)))
+
+    def get_label(self):
+        p = self.phase
+        if p < 0.18 or p >= 0.88:
+            return "Nuit"
+        if p < 0.36:
+            return "Aube"
+        if p < 0.64:
+            return "Matin doré"
+        return "Crépuscule"
 
 
 class PixelHeart:
@@ -149,13 +217,11 @@ class VoxelPlanter:
         pot_h = int(16 * s)
         rim_w = int(26 * s)
 
-        # Pot en terre cuite voxel
         pygame.draw.rect(surface, OUTLINE, (ix - pot_w // 2, iy - pot_h, pot_w, pot_h))
         pygame.draw.rect(surface, POT_TERRACOTTA, (ix - pot_w // 2 + 2, iy - pot_h + 2, pot_w - 4, pot_h - 3))
         pygame.draw.rect(surface, OUTLINE, (ix - rim_w // 2, iy - pot_h - 4, rim_w, 6))
         pygame.draw.rect(surface, POT_RIM, (ix - rim_w // 2 + 2, iy - pot_h - 3, rim_w - 4, 4))
 
-        # Tiges et feuillage cubique
         leaf_col = LEAF_MINT if self.water_timer == 0 else (138, 236, 178)
         pygame.draw.rect(surface, OUTLINE, (ix - 2 + sway // 2, iy - pot_h - 14, 5, 11))
         pygame.draw.rect(surface, LEAF_SAGE, (ix - 1 + sway // 2, iy - pot_h - 13, 3, 9))
@@ -707,6 +773,7 @@ class VoxelCustomer:
 
 def draw_bakery_scene(
     surface,
+    cycle,
     counter_top_y,
     floor_top_y,
     cocoa_cups,
@@ -722,15 +789,24 @@ def draw_bakery_scene(
     pastel_lights,
     ticks,
 ):
-    surface.fill(NIGHT_SKY)
+    night_f = cycle.get_night_factor()
+    morning_f = cycle.get_morning_factor()
 
-    for i in range(18):
-        sx = (i * 97 + 120) % (WIDTH - 240) + 120
-        sy = (i * 37 + 82) % 155 + 82
-        if math.sin(ticks * 0.003 + i) > -0.25:
-            pygame.draw.rect(surface, (238, 244, 255), (sx, sy, 3, 3))
+    surface.fill(lerp_color(NIGHT_SKY, (24, 34, 58), morning_f))
 
-    pygame.draw.rect(surface, WALL_CREAM, (45, 72, WIDTH - 90, floor_top_y - 72))
+    # Étoiles visibles surtout la nuit
+    if night_f > 0.15:
+        star_alpha = int(220 * night_f)
+        for i in range(18):
+            sx = (i * 97 + 120) % (WIDTH - 240) + 120
+            sy = (i * 37 + 82) % 155 + 82
+            if math.sin(ticks * 0.003 + i) > -0.25:
+                s = pygame.Surface((4, 4), pygame.SRCALPHA)
+                s.fill((238, 244, 255, star_alpha))
+                surface.blit(s, (sx, sy))
+
+    wall_col = lerp_color(WALL_CREAM, (108, 92, 96), morning_f * 0.8)
+    pygame.draw.rect(surface, wall_col, (45, 72, WIDTH - 90, floor_top_y - 72))
     pygame.draw.rect(surface, OUTLINE, (45, 72, WIDTH - 90, floor_top_y - 72), 3)
 
     for shelf_y in (145, 215):
@@ -743,10 +819,18 @@ def draw_bakery_scene(
 
     cuckoo.draw(surface, ticks)
 
+    # Fenêtre avec ciel évolutif + lune/soleil doré du matin
     pygame.draw.rect(surface, OUTLINE, (win_rect.left - 3, win_rect.top - 3, win_rect.width + 6, win_rect.height + 6))
-    pygame.draw.rect(surface, (18, 26, 54), win_rect)
-    pygame.draw.rect(surface, (255, 232, 128), (win_rect.right - 58, win_rect.top + 20, 22, 22))
-    pygame.draw.rect(surface, (18, 26, 54), (win_rect.right - 48, win_rect.top + 22, 14, 14))
+    pygame.draw.rect(surface, cycle.get_sky_color(), win_rect)
+
+    if morning_f > 0.25:
+        sun_glow = pygame.Surface((84, 84), pygame.SRCALPHA)
+        pygame.draw.circle(sun_glow, (*MORNING_GOLD, int(90 * morning_f)), (42, 42), 38)
+        surface.blit(sun_glow, (win_rect.right - 92, win_rect.top - 8))
+        pygame.draw.rect(surface, MORNING_GOLD, (win_rect.right - 60, win_rect.top + 22, 24, 24))
+    else:
+        pygame.draw.rect(surface, (255, 232, 128), (win_rect.right - 58, win_rect.top + 20, 22, 22))
+        pygame.draw.rect(surface, cycle.get_sky_color(), (win_rect.right - 48, win_rect.top + 22, 14, 14))
 
     if rain_on:
         for drop in rain_drops:
@@ -765,16 +849,17 @@ def draw_bakery_scene(
     pygame.draw.rect(surface, WOOD_DARK, (win_rect.centerx - 3, win_rect.top, 6, win_rect.height))
     pygame.draw.rect(surface, WOOD_DARK, (win_rect.left, win_rect.centery - 3, win_rect.width, 6))
 
-    # Rebord de fenêtre en bois pour les plantes
     ledge_rect = pygame.Rect(win_rect.left - 12, win_rect.bottom, win_rect.width + 24, 10)
     pygame.draw.rect(surface, OUTLINE, ledge_rect)
     pygame.draw.rect(surface, WOOD_LIGHT, ledge_rect.inflate(-4, -4))
 
+    # Guirlandes lumineuses (plus douces le matin, éclatantes la nuit)
+    bulb_alpha = int(32 + 48 * max(night_f, 0.35))
     for idx, bx in enumerate(range(95, WIDTH - 90, 52)):
         by = 82 + int(math.sin(bx * 0.04) * 3)
         bcol = PASTEL_BULBS[idx % len(PASTEL_BULBS)] if pastel_lights else STRING_BULB
         glow = pygame.Surface((28, 28), pygame.SRCALPHA)
-        pygame.draw.circle(glow, (*bcol, 55), (14, 14), 12)
+        pygame.draw.circle(glow, (*bcol, bulb_alpha), (14, 14), 12)
         surface.blit(glow, (bx - 11, by - 11))
         pygame.draw.rect(surface, OUTLINE, (bx - 2, by - 2, 8, 8))
         pygame.draw.rect(surface, bcol, (bx - 1, by - 1, 6, 6))
@@ -805,14 +890,15 @@ def draw_bakery_scene(
     showcase.draw(surface)
     register.draw(surface)
 
-    # Plantes en pot (fenêtres et comptoir)
     for pl in planters:
         pl.draw(surface)
 
+    floor_d = lerp_color(FLOOR_DARK, (82, 68, 78), morning_f * 0.7)
+    floor_a = lerp_color(FLOOR_ACCENT, (112, 90, 98), morning_f * 0.7)
     tile = 40
     for fx in range(0, WIDTH + tile, tile):
         for fy in range(floor_top_y, HEIGHT + tile, tile):
-            col = FLOOR_DARK if ((fx // tile) + (fy // tile)) % 2 == 0 else FLOOR_ACCENT
+            col = floor_d if ((fx // tile) + (fy // tile)) % 2 == 0 else floor_a
             pygame.draw.rect(surface, col, (fx, fy, tile, tile))
             pygame.draw.rect(surface, OUTLINE, (fx, fy, tile, tile), 1)
 
@@ -824,12 +910,26 @@ def draw_bakery_scene(
     for tb in tables:
         tb.draw(surface)
 
+    # Rayons dorés du matin traversant la fenêtre
+    if morning_f > 0.2:
+        rays = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        ray_alpha = int(46 * morning_f)
+        poly = [
+            (win_rect.left + 20, win_rect.bottom),
+            (win_rect.right - 20, win_rect.bottom),
+            (WIDTH - 120, HEIGHT),
+            (210, HEIGHT),
+        ]
+        pygame.draw.polygon(rays, (*MORNING_GOLD, ray_alpha), poly)
+        surface.blit(rays, (0, 0))
+
 
 counter_top_y = 395
 floor_top_y = 475
 walk_bounds = (60, floor_top_y + 12, WIDTH - 60, HEIGHT - 28)
 win_rect = pygame.Rect(335, 92, 280, 155)
 
+cycle = DayNightCycle()
 showcase = CakeShowcase(518, counter_top_y + 2)
 cuckoo = WallCuckooClock(205, 165)
 candles = [CounterCandle(392, counter_top_y + 2), CounterCandle(642, counter_top_y + 2)]
@@ -907,7 +1007,11 @@ while running:
             elif 320 <= mx <= 660 and counter_top_y - 35 <= my <= counter_top_y + 22 and len(pastries) < 16:
                 pastries.append(VoxelPastry(mx, counter_top_y + 2, random.choice(PASTRY_TYPES)))
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_g:
+            if event.key == pygame.K_n:
+                cycle.auto = not cycle.auto
+            elif event.key == pygame.K_j:
+                cycle.set_morning_gold()
+            elif event.key == pygame.K_g:
                 for pl in planters:
                     pl.water(droplets, hearts)
             elif event.key == pygame.K_t:
@@ -956,6 +1060,8 @@ while running:
                     VoxelCustomer(610, floor_top_y + 82, CUSTOMER_STYLES[1]),
                 ]
                 puppies = [VoxelPuppy(500, floor_top_y + 92)]
+                cycle.phase = 0.46
+                cycle.auto = True
                 rain_on = True
                 pastel_lights = False
                 total_coins = 0
@@ -976,6 +1082,7 @@ while running:
         for drop in rain_drops:
             drop.update()
 
+    cycle.update()
     for pl in planters:
         pl.update()
 
@@ -1018,6 +1125,7 @@ while running:
     ticks = pygame.time.get_ticks()
     draw_bakery_scene(
         screen,
+        cycle,
         counter_top_y,
         floor_top_y,
         cocoa_cups,
@@ -1060,18 +1168,23 @@ while running:
     for h in hearts:
         h.draw(screen)
 
-    lights_label = "PASTEL" if pastel_lights else "CHAUDES"
-    title_txt = font_medium.render("VOXEL COZY BAKERY — PLANTES & ÉDITION COSY", True, TEXT_COLOR)
+    # Voile lumineux doux sur la scène selon le moment de la journée
+    tint_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    tint_surf.fill(cycle.get_overlay_tint())
+    screen.blit(tint_surf, (0, 0))
+
+    mode_label = "AUTO" if cycle.auto else "FIXE"
+    title_txt = font_medium.render("VOXEL COZY BAKERY — CYCLE JOUR / NUIT", True, TEXT_COLOR)
     screen.blit(title_txt, (WIDTH // 2 - title_txt.get_width() // 2, 12))
 
     stats_txt = font_small.render(
-        f"Pièces : {total_coins} | Plantes : {len(planters)} | Guirlandes : {lights_label} | Clients : {len(customers)}",
+        f"Pièces : {total_coins} | Moment : {cycle.get_label()} ({mode_label}) | Clients : {len(customers)}",
         True,
         COIN_GOLD,
     )
     screen.blit(stats_txt, (40, 42))
 
-    inst_txt = font_small.render("G : Arroser | T : Tables | L : Guirlandes | V : Vitrine | M : Pourboire | R : Reset", True, GRAY)
+    inst_txt = font_small.render("J : Matin doré | N : Auto/Fixe | G : Arroser | T : Tables | M : Pourboire | R : Reset", True, GRAY)
     screen.blit(inst_txt, (WIDTH - inst_txt.get_width() - 40, 42))
 
     pygame.display.flip()

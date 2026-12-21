@@ -7,7 +7,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Cozy Bakery — Tables & Cozy Edition")
+pygame.display.set_caption("Voxel Cozy Bakery — Voxel Plants & Cozy Edition")
 clock = pygame.time.Clock()
 
 # Palette Voxel Boulangerie Nocturne & Pâtisseries Pastel
@@ -30,6 +30,12 @@ PASTEL_BULBS = [(255, 168, 206), (196, 162, 255), (146, 238, 204), (255, 214, 14
 RUG_ROSE = (168, 88, 118)
 RUG_TRIM = (224, 146, 172)
 OPEN_PINK = (255, 128, 182)
+POT_TERRACOTTA = (198, 108, 82)
+POT_RIM = (224, 132, 102)
+LEAF_MINT = (114, 204, 148)
+LEAF_SAGE = (84, 166, 124)
+LEAF_BLOOM = (255, 152, 196)
+WATER_DROP = (130, 216, 255)
 STEAM_WHITE = (232, 240, 255)
 RAIN_BLUE = (146, 198, 255)
 CAT_CREAM = (246, 238, 224)
@@ -89,6 +95,91 @@ class PixelHeart:
         surface.blit(s, (int(self.x) - 7, int(self.y) - 6))
 
 
+class WaterDroplet:
+    def __init__(self, x, y):
+        self.x = float(x)
+        self.y = float(y)
+        self.vy = random.uniform(1.4, 2.3)
+        self.life = 26
+
+    def update(self):
+        self.y += self.vy
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        ix, iy = int(self.x), int(self.y)
+        pygame.draw.rect(surface, OUTLINE, (ix - 2, iy - 2, 6, 8))
+        pygame.draw.rect(surface, WATER_DROP, (ix - 1, iy - 1, 4, 6))
+
+
+class VoxelPlanter:
+    def __init__(self, x, base_y, scale=1.0, has_flower=False):
+        self.x = float(x)
+        self.base_y = float(base_y)
+        self.scale = scale
+        self.has_flower = has_flower
+        self.phase = random.uniform(0, math.pi * 2)
+        self.water_timer = 0
+
+    def get_rect(self):
+        w = int(28 * self.scale)
+        h = int(42 * self.scale)
+        return pygame.Rect(int(self.x - w // 2), int(self.base_y - h), w, h)
+
+    def water(self, droplets, hearts):
+        self.water_timer = 35
+        for _ in range(4):
+            droplets.append(WaterDroplet(self.x + random.randint(-9, 9), self.base_y - 34 * self.scale))
+        for _ in range(2):
+            hearts.append(PixelHeart(self.x + random.randint(-8, 8), self.base_y - 42 * self.scale))
+
+    def update(self):
+        self.phase += 0.045
+        if self.water_timer > 0:
+            self.water_timer -= 1
+
+    def draw(self, surface):
+        ix, iy = int(self.x), int(self.base_y)
+        sway = int(math.sin(self.phase) * 2)
+        s = self.scale
+
+        pot_w = int(22 * s)
+        pot_h = int(16 * s)
+        rim_w = int(26 * s)
+
+        # Pot en terre cuite voxel
+        pygame.draw.rect(surface, OUTLINE, (ix - pot_w // 2, iy - pot_h, pot_w, pot_h))
+        pygame.draw.rect(surface, POT_TERRACOTTA, (ix - pot_w // 2 + 2, iy - pot_h + 2, pot_w - 4, pot_h - 3))
+        pygame.draw.rect(surface, OUTLINE, (ix - rim_w // 2, iy - pot_h - 4, rim_w, 6))
+        pygame.draw.rect(surface, POT_RIM, (ix - rim_w // 2 + 2, iy - pot_h - 3, rim_w - 4, 4))
+
+        # Tiges et feuillage cubique
+        leaf_col = LEAF_MINT if self.water_timer == 0 else (138, 236, 178)
+        pygame.draw.rect(surface, OUTLINE, (ix - 2 + sway // 2, iy - pot_h - 14, 5, 11))
+        pygame.draw.rect(surface, LEAF_SAGE, (ix - 1 + sway // 2, iy - pot_h - 13, 3, 9))
+
+        for ox, oy, w, h in [
+            (-11, -24, 10, 9),
+            (1, -24, 10, 9),
+            (-6, -32, 12, 10),
+        ]:
+            lx = ix + int(ox * s) + sway
+            ly = iy + int(oy * s)
+            lw = max(6, int(w * s))
+            lh = max(6, int(h * s))
+            pygame.draw.rect(surface, OUTLINE, (lx - 1, ly - 1, lw + 2, lh + 2))
+            pygame.draw.rect(surface, leaf_col, (lx, ly, lw, lh))
+
+        if self.has_flower:
+            fx = ix + sway
+            fy = iy - int(37 * s)
+            pygame.draw.rect(surface, OUTLINE, (fx - 4, fy - 4, 8, 8))
+            pygame.draw.rect(surface, LEAF_BLOOM, (fx - 3, fy - 3, 6, 6))
+            pygame.draw.rect(surface, COIN_SHINE, (fx - 1, fy - 1, 2, 2))
+
+
 class GoldenCoin:
     def __init__(self, x, y):
         self.x = float(x)
@@ -141,26 +232,21 @@ class CafeTable:
     def draw(self, surface):
         ix, iy = int(self.x), int(self.y)
 
-        # Tabourets cubiques de chaque côté
         for sx in (-52, 52):
             pygame.draw.rect(surface, OUTLINE, (ix + sx - 10, iy - 4, 20, 12))
             pygame.draw.rect(surface, WOOD_DARK, (ix + sx - 8, iy - 2, 16, 8))
 
-        # Plateau de table voxel
         pygame.draw.rect(surface, OUTLINE, (ix - 44, iy - 14, 88, 22))
         pygame.draw.rect(surface, WOOD_LIGHT, (ix - 42, iy - 12, 84, 14))
         pygame.draw.rect(surface, WOOD_DARK, (ix - 42, iy + 2, 84, 5))
 
-        # Pieds de table
         pygame.draw.rect(surface, OUTLINE, (ix - 34, iy + 8, 8, 12))
         pygame.draw.rect(surface, OUTLINE, (ix + 26, iy + 8, 8, 12))
 
-        # Tasse de chocolat chaud
         pygame.draw.rect(surface, OUTLINE, (ix - 24, iy - 22, 12, 10))
         pygame.draw.rect(surface, COCOA_BROWN, (ix - 22, iy - 20, 8, 7))
         pygame.draw.rect(surface, COCOA_CREAM, (ix - 22, iy - 24, 8, 3))
 
-        # Mini-gâteau posé sur la table
         if self.has_treat:
             pygame.draw.rect(surface, OUTLINE, (ix + 8, iy - 21, 16, 9))
             pygame.draw.rect(surface, self.style["main"], (ix + 10, iy - 19, 12, 6))
@@ -581,7 +667,6 @@ class VoxelCustomer:
                 for _ in range(4):
                     hearts.append(PixelHeart(self.x + random.randint(-10, 10), self.y - 38))
         else:
-            # Pause cosy près d'une table si disponible
             near_table = next((tb for tb in tables if math.hypot(tb.x - self.x, tb.y - self.y) < 34), None)
             if near_table and random.random() < 0.015:
                 hearts.append(PixelHeart(self.x, self.y - 38))
@@ -630,6 +715,7 @@ def draw_bakery_scene(
     cuckoo,
     candles,
     tables,
+    planters,
     win_rect,
     rain_drops,
     rain_on,
@@ -679,6 +765,11 @@ def draw_bakery_scene(
     pygame.draw.rect(surface, WOOD_DARK, (win_rect.centerx - 3, win_rect.top, 6, win_rect.height))
     pygame.draw.rect(surface, WOOD_DARK, (win_rect.left, win_rect.centery - 3, win_rect.width, 6))
 
+    # Rebord de fenêtre en bois pour les plantes
+    ledge_rect = pygame.Rect(win_rect.left - 12, win_rect.bottom, win_rect.width + 24, 10)
+    pygame.draw.rect(surface, OUTLINE, ledge_rect)
+    pygame.draw.rect(surface, WOOD_LIGHT, ledge_rect.inflate(-4, -4))
+
     for idx, bx in enumerate(range(95, WIDTH - 90, 52)):
         by = 82 + int(math.sin(bx * 0.04) * 3)
         bcol = PASTEL_BULBS[idx % len(PASTEL_BULBS)] if pastel_lights else STRING_BULB
@@ -714,6 +805,10 @@ def draw_bakery_scene(
     showcase.draw(surface)
     register.draw(surface)
 
+    # Plantes en pot (fenêtres et comptoir)
+    for pl in planters:
+        pl.draw(surface)
+
     tile = 40
     for fx in range(0, WIDTH + tile, tile):
         for fy in range(floor_top_y, HEIGHT + tile, tile):
@@ -738,6 +833,12 @@ win_rect = pygame.Rect(335, 92, 280, 155)
 showcase = CakeShowcase(518, counter_top_y + 2)
 cuckoo = WallCuckooClock(205, 165)
 candles = [CounterCandle(392, counter_top_y + 2), CounterCandle(642, counter_top_y + 2)]
+planters = [
+    VoxelPlanter(win_rect.left + 28, win_rect.bottom, scale=0.82, has_flower=True),
+    VoxelPlanter(win_rect.right - 28, win_rect.bottom, scale=0.82, has_flower=False),
+    VoxelPlanter(248, counter_top_y, scale=0.95, has_flower=True),
+    VoxelPlanter(710, counter_top_y, scale=0.95, has_flower=True),
+]
 tables = [
     CafeTable(305, floor_top_y + 62, PASTRY_TYPES[0]),
     CafeTable(665, floor_top_y + 62, PASTRY_TYPES[2]),
@@ -758,6 +859,7 @@ rain_drops = [WindowRainDrop(win_rect) for _ in range(28)]
 rain_on = True
 pastel_lights = False
 steam_puffs = []
+droplets = []
 coins = []
 zzz_notes = []
 hearts = []
@@ -773,8 +875,11 @@ while running:
             running = False
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = mouse_pos
+            clicked_planter = next((pl for pl in planters if pl.get_rect().collidepoint(mx, my)), None)
             clicked_table = next((tb for tb in tables if tb.get_rect().collidepoint(mx, my)), None)
-            if clicked_table:
+            if clicked_planter:
+                clicked_planter.water(droplets, hearts)
+            elif clicked_table:
                 clicked_table.place_treat(random.choice(PASTRY_TYPES))
                 for _ in range(3):
                     hearts.append(PixelHeart(clicked_table.x, clicked_table.y - 26))
@@ -802,7 +907,10 @@ while running:
             elif 320 <= mx <= 660 and counter_top_y - 35 <= my <= counter_top_y + 22 and len(pastries) < 16:
                 pastries.append(VoxelPastry(mx, counter_top_y + 2, random.choice(PASTRY_TYPES)))
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_t:
+            if event.key == pygame.K_g:
+                for pl in planters:
+                    pl.water(droplets, hearts)
+            elif event.key == pygame.K_t:
                 for tb in tables:
                     tb.place_treat(random.choice(PASTRY_TYPES))
                     hearts.append(PixelHeart(tb.x, tb.y - 26))
@@ -851,6 +959,7 @@ while running:
                 rain_on = True
                 pastel_lights = False
                 total_coins = 0
+                droplets.clear()
                 coins.clear()
                 hearts.clear()
                 zzz_notes.clear()
@@ -867,6 +976,9 @@ while running:
         for drop in rain_drops:
             drop.update()
 
+    for pl in planters:
+        pl.update()
+
     cuckoo.update()
     showcase.update()
     register.update()
@@ -876,6 +988,11 @@ while running:
         sp.update()
         if sp.life <= 0:
             steam_puffs.remove(sp)
+
+    for dr in droplets[:]:
+        dr.update()
+        if dr.life <= 0:
+            droplets.remove(dr)
 
     for co in coins[:]:
         co.update()
@@ -909,6 +1026,7 @@ while running:
         cuckoo,
         candles,
         tables,
+        planters,
         win_rect,
         rain_drops,
         rain_on,
@@ -930,6 +1048,9 @@ while running:
     for cu in sorted(customers, key=lambda item: item.y):
         cu.draw(screen)
 
+    for dr in droplets:
+        dr.draw(screen)
+
     for co in coins:
         co.draw(screen)
 
@@ -940,17 +1061,17 @@ while running:
         h.draw(screen)
 
     lights_label = "PASTEL" if pastel_lights else "CHAUDES"
-    title_txt = font_medium.render("VOXEL COZY BAKERY — TABLES & ÉDITION COSY", True, TEXT_COLOR)
+    title_txt = font_medium.render("VOXEL COZY BAKERY — PLANTES & ÉDITION COSY", True, TEXT_COLOR)
     screen.blit(title_txt, (WIDTH // 2 - title_txt.get_width() // 2, 12))
 
     stats_txt = font_small.render(
-        f"Pièces : {total_coins} | Guirlandes : {lights_label} | Pâtisseries : {len(pastries)} | Clients : {len(customers)}",
+        f"Pièces : {total_coins} | Plantes : {len(planters)} | Guirlandes : {lights_label} | Clients : {len(customers)}",
         True,
         COIN_GOLD,
     )
     screen.blit(stats_txt, (40, 42))
 
-    inst_txt = font_small.render("T : Tables | L : Guirlandes | K : Coucou | V : Vitrine | M : Pourboire | R : Reset", True, GRAY)
+    inst_txt = font_small.render("G : Arroser | T : Tables | L : Guirlandes | V : Vitrine | M : Pourboire | R : Reset", True, GRAY)
     screen.blit(inst_txt, (WIDTH - inst_txt.get_width() - 40, 42))
 
     pygame.display.flip()
